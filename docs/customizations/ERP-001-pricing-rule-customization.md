@@ -2,7 +2,7 @@
 
 - Category: product
 - Status: active
-- Reviewed against: [initial review snapshot](README.md#initial-review-snapshot)
+- Reviewed against: [v15.127.0 integration review](README.md#v151270-integration-review)
 
 ## Purpose
 
@@ -42,6 +42,6 @@ Initial review: source/history inspected; runtime and browser checks not run.
 
 ## Upstream maintenance
 
-The cached newer official ref still lacks these hooks/helper and still applies the relevant item discount unconditionally. Review pricing response shapes, rule reset behavior, function signatures, and the Frappe hook provider after every merge.
+Official v15.127.0 still lacks the hooks, helper, and row-identifier guard. The merge retains all three alongside upstream pricing changes. A stand-in check exercised both decorated functions with the pinned Frappe provider and the pinned Tweaks consumers. A separate client check exercised the helper for both values of `ignore_pricing_rule` and confirmed the guard in source. Run the pricing suite and browser checks on the candidate site.
 
 Retire components only when official extension points and behavior cover the consuming apps' requirements; keep this entry active while any part remains necessary. The general after-totals event is separately tracked by [ERP-002](ERP-002-after-calculation-event.md).

@@ -6,10 +6,15 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import formatdate, get_link_to_form
+from frappe.query_builder.functions import Coalesce, NullIf
+from frappe.utils import flt, formatdate, get_link_to_form
+
+from erpnext import get_region
+from erpnext.accounts.report.utils import validate_date_range
 
 
 def execute(filters=None):
+	validate_date_range(filters)
 	return VATAuditReport(filters).run()
 
 
@@ -21,19 +26,12 @@ class VATAuditReport:
 		self.doctypes = ["Purchase Invoice", "Sales Invoice"]
 
 	def run(self):
+		self.validate_company_region()
+		if self.filters.company:
+			frappe.has_permission("Company", doc=self.filters.company, throw=True)
 		self.get_sa_vat_accounts()
 		self.get_columns()
 		for doctype in self.doctypes:
-			self.select_columns = """
-			name as voucher_no,
-			posting_date, remarks"""
-			columns = (
-				", supplier as party, credit_to as account"
-				if doctype == "Purchase Invoice"
-				else ", customer as party, debit_to as account"
-			)
-			self.select_columns += columns
-
 			self.get_invoice_data(doctype)
 
 			if self.invoices:
@@ -42,6 +40,14 @@ class VATAuditReport:
 				self.get_data(doctype)
 
 		return self.columns, self.data
+
+	def validate_company_region(self):
+		if self.filters.company and get_region(self.filters.company) != "South Africa":
+			frappe.throw(
+				_(
+					"The company {0} is not in South Africa. VAT Audit Report is only available for companies in South Africa."
+				).format(frappe.bold(self.filters.company))
+			)
 
 	def get_sa_vat_accounts(self):
 		self.sa_vat_accounts = frappe.get_all(
@@ -54,126 +60,125 @@ class VATAuditReport:
 			frappe.throw(_("Please set VAT Accounts in {0}").format(link_to_settings))
 
 	def get_invoice_data(self, doctype):
-		conditions = self.get_conditions()
 		self.invoices = frappe._dict()
+		party_field = "supplier" if doctype == "Purchase Invoice" else "customer"
+		account_field = "credit_to" if doctype == "Purchase Invoice" else "debit_to"
 
-		invoice_data = frappe.db.sql(
-			f"""
-			SELECT
-				{self.select_columns}
-			FROM
-				`tab{doctype}`
-			WHERE
-				docstatus = 1 {conditions}
-				and is_opening = 'No'
-			ORDER BY
-				posting_date DESC
-			""",
-			self.filters,
-			as_dict=1,
+		invoice_data = frappe.get_list(
+			doctype,
+			filters=self.get_invoice_filters(),
+			fields=[
+				"name as voucher_no",
+				"posting_date",
+				"remarks",
+				f"{party_field} as party",
+				f"{account_field} as account",
+			],
+			order_by="posting_date desc",
+			limit_page_length=0,
 		)
 
-		for d in invoice_data:
-			self.invoices.setdefault(d.voucher_no, d)
+		for row in invoice_data:
+			self.invoices.setdefault(row.voucher_no, row)
+
+	def get_invoice_filters(self):
+		filters = [["docstatus", "=", 1], ["is_opening", "=", "No"]]
+		if self.filters.get("company"):
+			filters.append(["company", "=", self.filters.company])
+		if self.filters.get("from_date"):
+			filters.append(["posting_date", ">=", self.filters.from_date])
+		if self.filters.get("to_date"):
+			filters.append(["posting_date", "<=", self.filters.to_date])
+		return filters
 
 	def get_invoice_items(self, doctype):
 		self.invoice_items = frappe._dict()
+		item_doctype = frappe.qb.DocType(doctype + " Item")
 
-		items = frappe.db.sql(
-			"""
-			SELECT
-				item_code, parent, base_net_amount, is_zero_rated
-			FROM
-				`tab{} Item`
-			WHERE
-				parent in ({})
-			""".format(doctype, ", ".join(["%s"] * len(self.invoices))),
-			tuple(self.invoices),
-			as_dict=1,
+		items = (
+			frappe.qb.from_(item_doctype)
+			.select(
+				Coalesce(NullIf(item_doctype.item_code, ""), item_doctype.item_name).as_("item"),
+				item_doctype.parent,
+				item_doctype.base_net_amount,
+				item_doctype.is_zero_rated,
+			)
+			.where(item_doctype.parent.isin(list(self.invoices.keys())))
+			.run(as_dict=True)
 		)
-		for d in items:
-			self.invoice_items.setdefault(d.parent, {}).setdefault(d.item_code, {"net_amount": 0.0})
-			self.invoice_items[d.parent][d.item_code]["net_amount"] += d.get("base_net_amount", 0)
-			self.invoice_items[d.parent][d.item_code]["is_zero_rated"] = d.is_zero_rated
+
+		for row in items:
+			self.invoice_items.setdefault(row.parent, {}).setdefault(row.item, {"net_amount": 0.0})
+			self.invoice_items[row.parent][row.item]["net_amount"] += row.get("base_net_amount", 0)
+			self.invoice_items[row.parent][row.item]["is_zero_rated"] = row.is_zero_rated
 
 	def get_items_based_on_tax_rate(self, doctype):
 		self.items_based_on_tax_rate = frappe._dict()
-		self.item_tax_rate = frappe._dict()
 		self.tax_doctype = (
 			"Purchase Taxes and Charges" if doctype == "Purchase Invoice" else "Sales Taxes and Charges"
 		)
 
-		self.tax_details = frappe.db.sql(
-			"""
-			SELECT
-				parent, account_head, item_wise_tax_detail
-			FROM
-				`tab{}`
-			WHERE
-				parenttype = {} and docstatus = 1
-				and parent in ({})
-			ORDER BY
-				account_head
-			""".format(self.tax_doctype, "%s", ", ".join(["%s"] * len(self.invoices.keys()))),
-			tuple([doctype, *list(self.invoices.keys())]),
+		tax_doctype = frappe.qb.DocType(self.tax_doctype)
+		query = (
+			frappe.qb.from_(tax_doctype)
+			.select(
+				tax_doctype.parent,
+				tax_doctype.account_head,
+				tax_doctype.charge_type,
+				tax_doctype.item_wise_tax_detail,
+			)
+			.where(tax_doctype.parenttype == doctype)
+			.where(tax_doctype.docstatus == 1)
+			.where(tax_doctype.parent.isin(list(self.invoices.keys())))
+			.where(tax_doctype.account_head.isin(self.sa_vat_accounts))
+			.orderby(tax_doctype.account_head)
 		)
+		if doctype == "Purchase Invoice":
+			query = query.select(tax_doctype.add_deduct_tax)
+		self.tax_details = query.run(as_dict=True)
 
-		for parent, account, item_wise_tax_detail in self.tax_details:
-			if item_wise_tax_detail:
-				try:
-					if account in self.sa_vat_accounts:
-						item_wise_tax_detail = json.loads(item_wise_tax_detail)
-					else:
-						continue
-					for item_code, taxes in item_wise_tax_detail.items():
-						is_zero_rated = self.invoice_items.get(parent).get(item_code).get("is_zero_rated")
-						# to skip items with non-zero tax rate in multiple rows
-						if taxes[0] == 0 and not is_zero_rated:
-							continue
-						tax_rate = self.get_item_amount_map(parent, item_code, taxes)
+		for tax_detail in self.tax_details:
+			if not tax_detail.item_wise_tax_detail:
+				continue
 
-						if tax_rate is not None:
-							rate_based_dict = self.items_based_on_tax_rate.setdefault(parent, {}).setdefault(
-								tax_rate, []
-							)
-							if item_code not in rate_based_dict:
-								rate_based_dict.append(item_code)
-				except ValueError:
+			try:
+				item_wise_tax_detail = json.loads(tax_detail.item_wise_tax_detail)
+			except ValueError:
+				continue
+
+			parent_items = self.invoice_items.get(tax_detail.parent, {})
+			is_actual = tax_detail.charge_type == "Actual"
+			actual_tax_rate = get_actual_tax_rate(item_wise_tax_detail, parent_items) if is_actual else 0
+
+			for item, taxes in item_wise_tax_detail.items():
+				is_zero_rated = parent_items.get(item, {}).get("is_zero_rated")
+				if is_actual:
+					# Actual rows store a rate of 0, so use the rate derived from the row's total
+					taxes = [actual_tax_rate, taxes[1]]
+				# to skip items with non-zero tax rate in multiple rows
+				if taxes[0] == 0 and not is_zero_rated:
 					continue
 
-	def get_item_amount_map(self, parent, item_code, taxes):
-		net_amount = self.invoice_items.get(parent).get(item_code).get("net_amount")
-		tax_rate = taxes[0]
-		tax_amount = taxes[1]
-		gross_amount = net_amount + tax_amount
+				if item in parent_items:
+					self.add_item_tax(tax_detail, item, taxes)
 
-		self.item_tax_rate.setdefault(parent, {}).setdefault(
-			item_code,
-			{
-				"tax_rate": tax_rate,
-				"gross_amount": 0.0,
-				"tax_amount": 0.0,
-				"net_amount": 0.0,
-			},
+	def add_item_tax(self, tax_detail: dict, item: str, taxes: list) -> None:
+		"""Add input (Add) and output (Deduct) VAT separately, counting each item's net amount once."""
+		is_deduct = tax_detail.get("add_deduct_tax") == "Deduct"
+		totals = self.items_based_on_tax_rate.setdefault(tax_detail.parent, {}).setdefault(
+			(taxes[0], is_deduct),
+			{"gross_amount": 0.0, "tax_amount": 0.0, "net_amount": 0.0, "items": set()},
 		)
+		net_amount = 0.0
+		if item not in totals["items"]:
+			totals["items"].add(item)
+			net_amount = flt(self.invoice_items[tax_detail.parent][item].get("net_amount"))
 
-		self.item_tax_rate[parent][item_code]["net_amount"] += net_amount
-		self.item_tax_rate[parent][item_code]["tax_amount"] += tax_amount
-		self.item_tax_rate[parent][item_code]["gross_amount"] += gross_amount
-
-		return tax_rate
-
-	def get_conditions(self):
-		conditions = ""
-		for opts in (
-			("company", " and company=%(company)s"),
-			("from_date", " and posting_date>=%(from_date)s"),
-			("to_date", " and posting_date<=%(to_date)s"),
-		):
-			if self.filters.get(opts[0]):
-				conditions += opts[1]
-
-		return conditions
+		# item_wise_tax_detail keeps a Deduct row's share with the sign of the item, not of the row
+		tax_amount = -flt(taxes[1]) if is_deduct else flt(taxes[1])
+		totals["tax_amount"] += tax_amount
+		totals["net_amount"] += net_amount
+		totals["gross_amount"] += tax_amount + net_amount
 
 	def get_data(self, doctype):
 		consolidated_data = self.get_consolidated_data(doctype)
@@ -204,25 +209,22 @@ class VATAuditReport:
 	def get_consolidated_data(self, doctype):
 		consolidated_data_map = {}
 		for inv, inv_data in self.invoices.items():
-			if self.items_based_on_tax_rate.get(inv):
-				for rate, items in self.items_based_on_tax_rate.get(inv).items():
-					row = {"tax_amount": 0.0, "gross_amount": 0.0, "net_amount": 0.0}
+			for (rate, _is_deduct), item_details in self.items_based_on_tax_rate.get(inv, {}).items():
+				row = {
+					"account": inv_data.get("account"),
+					"posting_date": formatdate(inv_data.get("posting_date"), "dd-mm-yyyy"),
+					"voucher_type": doctype,
+					"voucher_no": inv,
+					"party_type": "Customer" if doctype == "Sales Invoice" else "Supplier",
+					"party": inv_data.get("party"),
+					"remarks": inv_data.get("remarks"),
+					"gross_amount": item_details.get("gross_amount"),
+					"tax_amount": item_details.get("tax_amount"),
+					"net_amount": item_details.get("net_amount"),
+				}
 
-					consolidated_data_map.setdefault(rate, {"data": []})
-					for item in items:
-						item_details = self.item_tax_rate.get(inv).get(item)
-						row["account"] = inv_data.get("account")
-						row["posting_date"] = formatdate(inv_data.get("posting_date"), "dd-mm-yyyy")
-						row["voucher_type"] = doctype
-						row["voucher_no"] = inv
-						row["party_type"] = "Customer" if doctype == "Sales Invoice" else "Supplier"
-						row["party"] = inv_data.get("party")
-						row["remarks"] = inv_data.get("remarks")
-						row["gross_amount"] += item_details.get("gross_amount")
-						row["tax_amount"] += item_details.get("tax_amount")
-						row["net_amount"] += item_details.get("net_amount")
-
-					consolidated_data_map[rate]["data"].append(row)
+				consolidated_data_map.setdefault(rate, {"data": []})
+				consolidated_data_map[rate]["data"].append(row)
 
 		return consolidated_data_map
 
@@ -269,3 +271,12 @@ class VATAuditReport:
 			{"fieldname": "tax_amount", "label": "Tax Amount", "fieldtype": "Currency", "width": 130},
 			{"fieldname": "gross_amount", "label": "Gross Amount", "fieldtype": "Currency", "width": 130},
 		]
+
+
+def get_actual_tax_rate(item_wise_tax_detail: dict, items: dict) -> float:
+	"""Rate of an Actual tax row on its whole taxable amount, so its items aren't split by rounding."""
+	tax_amount = sum(flt(taxes[1]) for taxes in item_wise_tax_detail.values())
+	taxable_amount = sum(flt(items.get(item, {}).get("net_amount")) for item in item_wise_tax_detail)
+	if not taxable_amount:
+		return 0
+	return flt(tax_amount / taxable_amount * 100, 2)

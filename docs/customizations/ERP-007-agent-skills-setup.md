@@ -2,7 +2,7 @@
 
 - Category: automation
 - Status: active
-- Reviewed against: [initial review snapshot](README.md#initial-review-snapshot)
+- Reviewed against: [v15.127.0 integration review](README.md#v151270-integration-review)
 
 ## Purpose
 
@@ -34,6 +34,6 @@ In a disposable Actions run/session, check both source trees exist, copied skill
 
 ## Upstream maintenance
 
-Review workflow/API compatibility, source directory changes, default-branch selection, and skill provenance whenever automation is updated. Fetching instructions from unpinned repositories is a trust/reproducibility dependency.
+The v15.127.0 merge leaves the workflow unchanged. YAML parsing and `git check-ignore` passed. No Actions job ran. Review workflow/API compatibility, source directory changes, default-branch selection, and skill provenance whenever automation is updated. Fetching instructions from unpinned repositories is a trust/reproducibility dependency.
 
 Retire if the agent platform supplies equivalent managed skill discovery, or this fork no longer uses the setup job; remove the ignore rule only if copied session material is no longer generated there.

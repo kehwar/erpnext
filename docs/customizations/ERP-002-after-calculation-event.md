@@ -2,7 +2,7 @@
 
 - Category: product
 - Status: active
-- Reviewed against: [initial review snapshot](README.md#initial-review-snapshot)
+- Reviewed against: [v15.127.0 integration review](README.md#v151270-integration-review)
 
 ## Purpose
 
@@ -34,6 +34,6 @@ Use a disposable transaction form on a test site; automated browser coverage is 
 
 ## Upstream maintenance
 
-The cached newer official controller lacks this event. Check the trigger's placement against new early returns, additional calculation stages, and async changes after upstream integration.
+The v15.127.0 merge keeps the event after field refresh, including after the upstream shipping calculation finishes. A Node check with stand-in form handlers confirmed ordering, awaiting the handler, and rejection on handler failure. Browser checks remain pending.
 
 Retire if an official completion event supplies equivalent timing and async semantics and consumers have migrated. No consuming scripts are included in this fork's change.

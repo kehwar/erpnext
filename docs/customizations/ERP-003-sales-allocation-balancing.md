@@ -2,7 +2,7 @@
 
 - Category: product
 - Status: active
-- Reviewed against: [initial review snapshot](README.md#initial-review-snapshot)
+- Reviewed against: [v15.127.0 integration review](README.md#v151270-integration-review)
 
 ## Purpose
 
@@ -13,9 +13,10 @@ Save customers with automatic balancing of sales-team percentages rather than re
 [Customer controller](../../erpnext/selling/doctype/customer/customer.py), `Customer.validate()`:
 
 - Official base: a nonempty sales team whose percentages do not sum exactly to 100 raises a validation error.
-- Custom: deviations within `0.00001` are accepted. Otherwise, replace the final member's percentage with `round(100 - sum(previous members), 2)`.
+- Original fork: deviations within `0.00001` were accepted. Otherwise, the last allocation was set to the remainder rounded to two decimal places.
+- After the v15.127.0 merge: compare the sum at the configured precision of `allocated_percentage`, as upstream does. If it differs from 100 at that precision, put the rounded remainder in the last row instead of rejecting the Customer. Earlier rows are unchanged.
 
-This changes the saved allocation, not merely floating-point tolerance. A single member is adjusted to 100; an empty team is unchanged. If preceding members exceed 100, the computed last allocation can be negative. Two-decimal rounding does not guarantee an exact total when preceding values have finer precision. This block adds no post-adjustment validation.
+A single member is brought to 100 at field precision. An empty team is unchanged. The last allocation can still be negative if the preceding rows exceed 100. The calculation does not add post-adjustment validation or normalize earlier rows with finer precision.
 
 Originating commit: `b292abe75b`.
 
@@ -29,10 +30,10 @@ bench --site <test-site> run-tests --app erpnext --module erpnext.selling.doctyp
 
 Add cases for an exact total, near-tolerance totals, under/over-allocation, one/zero rows, finer precision, and preceding percentages above 100. Verify persisted values and intended handling of negative results.
 
-Initial review: source/history inspected; runtime tests not run.
+An isolated check of `Customer.validate()` covered empty and single-row teams, under-allocation, floating-point drift, three-decimal precision, and a negative remainder. Bench tests and checks of saved values remain pending.
 
 ## Upstream maintenance
 
-The cached newer official version uses precision-aware `flt` when validating totals but still rejects invalid allocation instead of rebalancing. Its rounding improvement is not equivalent to this behavior change.
+Official v15.127.0 uses precision-aware `flt` but rejects totals outside tolerance. It does not replace the fork's auto-balancing.
 
 During merges, preserve or explicitly revise the auto-balancing policy and review interactions with field precision and other sales-team validators. Retire if official behavior provides the desired policy or the fork intentionally returns to strict validation.

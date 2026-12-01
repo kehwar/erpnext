@@ -2,7 +2,7 @@
 
 - Category: automation
 - Status: active
-- Reviewed against: [initial review snapshot](README.md#initial-review-snapshot)
+- Reviewed against: [v15.127.0 integration review](README.md#v151270-integration-review)
 
 ## Purpose
 
@@ -43,6 +43,8 @@ Initial review: all 13 deletions confirmed against the base. No GitHub Actions e
 
 ## Upstream maintenance
 
-A future merge can reintroduce upstream workflows or add new ones. Review automation changes explicitly, preserving intended fork-specific behavior rather than blindly deleting every new job.
+The v15.127.0 merge leaves all 13 historical workflows absent. It also excludes `labels.yml` (the renamed labeling workflow), `assets.yml` (asset publishing and marketplace release PR), and `cancel-closed-batch-runs.yml` (cancels PR runs with write permission). The only tracked workflow remains Copilot setup.
+
+The merge withholds `pr-checks.yml` pending a separate CI decision. It requests read-only permissions and provides useful lint and advisory checks, but auto-runs on PRs and depends on an upstream runner and image. Check runner access and branch protection before adopting it or a fork-owned replacement. Repository settings and external integrations were not checked.
 
 Retire or narrow this entry when suitable fork-owned automation is adopted or individual upstream jobs become appropriate. Document replacement checks before treating lost coverage as restored.

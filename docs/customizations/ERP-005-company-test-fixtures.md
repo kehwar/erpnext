@@ -2,7 +2,7 @@
 
 - Category: test-infrastructure
 - Status: active
-- Reviewed against: [initial review snapshot](README.md#initial-review-snapshot)
+- Reviewed against: [v15.127.0 integration review](README.md#v151270-integration-review)
 
 ## Purpose
 
@@ -32,6 +32,6 @@ Initial review: dependency declaration, fixture, and Company source inspected; r
 
 ## Upstream maintenance
 
-The cached newer official ref still lacks both additions. Check test-loader behavior, any upstream Warehouse Type fixtures, and Company warehouse defaults after merges.
+Official v15.127.0 still lacks both additions. The merge retains the Company test dependency and the unchanged `Transit` fixture alongside upstream Company test changes. Source checks confirmed both and the continued use of `Transit` in default warehouse creation. A clean-site fixture load remains pending.
 
 Retire when upstream test setup reliably supplies the required type, or default warehouse creation no longer requires it.

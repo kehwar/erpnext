@@ -25,6 +25,14 @@ The inventory compares the incorporated base to custom. The newer official ref i
 
 All 22 paths in the original net diff are covered: pricing utilities and transaction controller (ERP-001), totals controller (ERP-002), Customer (ERP-003), Product Bundle (ERP-004), Company test dependency and Warehouse Type fixture (ERP-005), 13 deleted workflows (ERP-006), and skills workflow plus ignore rule (ERP-007). Import corrections support ERP-001. Historical Copilot instructions were added and removed, so they are not an active capability.
 
+## v15.127.0 integration review
+
+- Fork input: `b93dd219f19590a8cefd627abb14bffb3bb0aa9e` (deployed ERPNext plus registry documentation).
+- Official ERPNext input: `9bab8ce692fe3e63094e61a65f9ea0fefd0c0095` (v15.127.0, cached locally). The merge base is the incorporated official base listed in the initial review.
+- Pricing check inputs: deployed Frappe hook provider `853bb604f079c79d628ba617f9d4b3b502b0a626` and deployed Tweaks consumer `124d51fff1f06cb59e5b11fcefd5ffdd0098e24f`.
+
+The review covers the staged merge, not a deployed candidate. Syntax, source, and isolated stand-in checks passed as described in the entries. Full Bench tests, browser checks, Actions, and migration rehearsal did not run.
+
 ## Maintenance
 
 Reuse IDs when extending a capability. Keep retired/upstreamed records with their reasons and replacements. After upstream integration, review every active entry, even where Git reports no conflicts; update its reviewed commits and verification results.

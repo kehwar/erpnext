@@ -11,6 +11,7 @@
   "naming_series",
   "stock_entry_type",
   "outgoing_stock_entry",
+  "source_stock_entry",
   "purpose",
   "add_to_transit",
   "work_order",
@@ -70,7 +71,7 @@
   "address_display",
   "accounting_dimensions_section",
   "project",
-  "column_break_wgvc",
+  "dimension_col_break",
   "cost_center",
   "other_info_tab",
   "printing_settings",
@@ -119,6 +120,15 @@
    "label": "Stock Entry (Outward GIT)",
    "options": "Stock Entry",
    "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.purpose == 'Disassemble'",
+   "fieldname": "source_stock_entry",
+   "fieldtype": "Link",
+   "label": "Source Stock Entry (Manufacture)",
+   "no_copy": 1,
+   "options": "Stock Entry",
+   "print_hide": 1
   },
   {
    "bold": 1,
@@ -512,7 +522,8 @@
    "fieldtype": "Link",
    "label": "Project",
    "oldfieldtype": "Link",
-   "options": "Project"
+   "options": "Project",
+   "search_index": 1
   },
   {
    "fieldname": "remarks",
@@ -703,7 +714,7 @@
    "label": "Last Scanned Warehouse"
   },
   {
-   "fieldname": "column_break_wgvc",
+   "fieldname": "dimension_col_break",
    "fieldtype": "Column Break"
   },
   {
@@ -718,7 +729,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-03-04 19:03:23.426082",
+ "modified": "2026-11-06 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Stock Entry",

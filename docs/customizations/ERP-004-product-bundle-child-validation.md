@@ -2,7 +2,7 @@
 
 - Category: product
 - Status: active
-- Reviewed against: [initial review snapshot](README.md#initial-review-snapshot)
+- Reviewed against: [v15.127.0 integration review](README.md#v151270-integration-review)
 
 ## Purpose
 
@@ -19,26 +19,24 @@ Detect active nested Product Bundles using the bundle's item relationship rather
 {"new_item_code": item.item_code, "disabled": 0}
 ```
 
-The existing error still rejects a child that is an active bundle. Disabled bundles remain excluded. `autoname()` normally assigns `name = new_item_code`, so both lookups are equivalent for normally named records. The distinguishing case requires a record where the document name and item code differ; its practical occurrence has not been established.
+The existing error still rejects a child that is an active bundle. Disabled bundles remain excluded. The v15.127.0 merge also keeps the upstream self-reference, reverse-nesting, UOM, and quantity checks. `autoname()` normally assigns `name = new_item_code`, so both lookups are equivalent for normally named records. The distinguishing case requires a record where the document name and item code differ; its practical occurrence has not been established.
 
 Originating commit: `de29fc6fad`.
 
 ## Verification
 
-No fork-specific regression assertion was added. The existing [Product Bundle helper module](../../erpnext/selling/doctype/product_bundle/test_product_bundle.py) contains fixture data and `make_product_bundle()`, but no discoverable test cases. Running that module through Bench does not verify this change.
-
-Add a focused regression test using a lookup mock or a valid fixture with a differing bundle name/item code, plus active/disabled child bundles and ordinary items. Once actual tests exist in that module, run:
+The upstream [Product Bundle tests](../../erpnext/selling/doctype/product_bundle/test_product_bundle.py) now cover self-reference, reverse nesting, and UOM conversion. They do not cover differing bundle names and item codes. Run the upstream suite on a disposable site:
 
 ```bash
 bench --site <test-site> run-tests --app erpnext --module erpnext.selling.doctype.product_bundle.test_product_bundle
 ```
 
-Establish a realistic reproducer before claiming a production bug is fixed.
+Add a persistent regression test for the item-code lookup, including active and disabled child bundles. Establish a realistic reproducer before claiming a production bug is fixed.
 
 Initial review: source/history inspected; runtime tests not run.
 
 ## Upstream maintenance
 
-The cached newer official version still queries by `name`. Review changes to naming, renaming, and nested-bundle rules before preserving the filter mechanically.
+Official v15.127.0 still queries by `name`. An isolated check confirmed that the merged method rejects self-reference and an active bundle whose name differs from its item code. The check also accepted a disabled bundle and an ordinary item. Database and broader bundle checks remain pending.
 
 Retire if upstream uses the item relationship or guarantees equivalence for all supported records and the original reproducer no longer needs the change.

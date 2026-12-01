@@ -66,14 +66,14 @@ class TestTaxes(unittest.TestCase):
 			{
 				"doctype": "Customer",
 				"customer_name": uuid4(),
-				"customer_group": "All Customer Groups",
+				"customer_group": "Individual",
 			}
 		).insert()
 		self.supplier = frappe.get_doc(
 			{
 				"doctype": "Supplier",
 				"supplier_name": uuid4(),
-				"supplier_group": "All Supplier Groups",
+				"supplier_group": "Services",
 			}
 		).insert()
 
